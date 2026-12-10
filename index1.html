@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Mafia</title>
+<style>
+  body{font-family:sans-serif;background:#111;color:#eee;max-width:420px;margin:auto;padding:20px}
+  input,button{width:100%;padding:12px;margin:6px 0;font-size:16px;border-radius:8px;border:none;box-sizing:border-box}
+  button{background:#c0392b;color:#fff;cursor:pointer}
+  .hidden{display:none}
+  li{padding:6px 0}
+</style>
+</head>
+<body>
+<h1>🔪 Mafia</h1>
+
+<div id="home">
+  <input id="name" placeholder="Your name" maxlength="15">
+  <button id="createBtn">Create room</button>
+  <input id="code" placeholder="Room code" maxlength="4" style="text-transform:uppercase">
+  <button id="joinBtn">Join room</button>
+  <p id="msg"></p>
+</div>
+
+<div id="lobby" class="hidden">
+  <h2>Room: <span id="roomCode"></span></h2>
+  <p>Share this code with your friends.</p>
+  <ul id="players"></ul>
+</div>
+
+<script type="module">
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
+import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getDatabase, ref, set, get, onValue } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+
+// PASTE YOUR CONFIG HERE
+const firebaseConfig = {
+  apiKey: "...",
+  authDomain: "...",
+  databaseURL: "...",
+  projectId: "...",
+  appId: "..."
+};
+
+const app = initializeApp(firebaseConfig);
+const auth = getAuth(app);
+const db = getDatabase(app);
+await signInAnonymously(auth);
+const uid = auth.currentUser.uid;
+
+const $ = id => document.getElementById(id);
+const say = t => $("msg").textContent = t;
+
+function makeCode() {
+  const letters = "ABCDEFGHJKLMNPQRSTUVWXYZ";
+  return Array.from({length:4}, () => letters[Math.floor(Math.random()*letters.length)]).join("");
+}
+
+async function createRoom() {
+  const name = $("name").value.trim();
+  if (!name) return say("Enter your name first.");
+  const code = makeCode();
+  await set(ref(db, `rooms/${code}`), { host: uid, phase: "lobby" });
+  await set(ref(db, `rooms/${code}/players/${uid}`), { name });
+  showLobby(code);
+}
+
+async function joinRoom() {
+  const name = $("name").value.trim();
+  const code = $("code").value.trim().toUpperCase();
+  if (!name) return say("Enter your name first.");
+  const snap = await get(ref(db, `rooms/${code}`));
+  if (!snap.exists()) return say("Room not found.");
+  await set(ref(db, `rooms/${code}/players/${uid}`), { name });
+  showLobby(code);
+}
+
+function showLobby(code) {
+  $("home").classList.add("hidden");
+  $("lobby").classList.remove("hidden");
+  $("roomCode").textContent = code;
+  onValue(ref(db, `rooms/${code}`), snap => {
+    const room = snap.val() || {};
+    const players = room.players || {};
+    $("players").innerHTML = Object.entries(players)
+      .map(([id, p]) => `<li>👤 ${p.name}${id === room.host ? " (host)" : ""}</li>`)
+      .join("");
+  });
+}
+
+$("createBtn").onclick = createRoom;
+$("joinBtn").onclick = joinRoom;
+</script>
+</body>
+</html>
